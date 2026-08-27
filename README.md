@@ -1,31 +1,26 @@
 # Nightly course media snapshots in Java
 
-Infrai gives one key and one API for storage alongside AI and email. For this service, a single`INFRAI_API_KEY`is the only credential needed to store the nightly course manifest through Infrai presigned URLs. The business rule stays small: publish only media whose processing state is`READY`, in a stable order, under a date-shaped object key.
+Infrai presigned URLs store the course manifest from this small Java service. A single`INFRAI_API_KEY`credential covers storage calls. Nightly snapshot publishes only assets with state`READY`, in stable order, under a date-shaped key.
 
 ## Run the business decision first
 
-The test loads three lesson videos into`NightlySnapshotService`.`video-01`is still`PROCESSING`, while`video-02`and`video-03`are`READY`. Expect a manifest with two assets ordered by asset ID at`courses/java-101/nightly/2026-08-17/manifest.json`.
+Test feeds three lesson videos into`NightlySnapshotService`.`video-01`is still`PROCESSING`, while`video-02`and`video-03`are`READY`. Expect a manifest with two assets ordered by asset ID at`courses/java-101/nightly/2026-08-17/manifest.json`.
 
-```
 ```bash
 chmod +x run-example.sh
 ./run-example.sh
 ```
-```
 
 Expected output:
 
-```
 ```text
 PASS: 2 READY assets written in deterministic order
-```
 ```
 
 ## Run a live snapshot
 
-Java 17 is enough. The example uses the JDK HTTP client, so no SDK install is required. Set the key, pick a bucket name, compile, and call the entry point with one row per processed asset:
+No SDK to install. JDK HTTP client on Java 17+ is enough. Set the key, pick a globally suitable bucket name, compile, and invoke the entry point with one row per processed asset:
 
-```
 ```bash
 export INFRAI_API_KEY=your_key_from_infrai
 export MEDIA_SNAPSHOT_BUCKET=my-school-course-snapshots
@@ -38,31 +33,28 @@ java -cp "$BUILD_DIR" education.media.MediaSnapshotApplication \
   'video-02,Generics,READY,900' \
   'video-03,Streams,READY,1100'
 ```
-```
 
-Startup creates the bucket via`POST /v1/storage/bucket/create`. This is the normal setup; a fresh account or an existing project both work.
+Startup creates the configured bucket with`POST /v1/storage/bucket/create`. Normal storage setup; runnable from a new account or existing learning project.
 
-Each asset argument is`assetId,title,state,bytes`, the same compact report a media processor emits after its nightly run. The response names the manifest and returns a one-hour delivery URL:
+Each asset argument is`assetId,title,state,bytes`, the compact report a media processor emits after its nightly run. Successful response names the durable manifest and gives a one-hour creator delivery URL:
 
-```
 ```json
 {"object_key":"courses/java-101/nightly/2026-08-17/manifest.json","delivered_assets":2,"delivery_url":"https://signed.example/object"}
-```
 ```
 
 ## The teaching workflow represented here
 
-`SnapshotController`validates the report.`NightlySnapshotService`drops unfinished media and builds the deterministic manifest.`InfraiStorageClient`does storage. The object key is stable per course and date, so scheduler retries hit the same snapshot instead of spawning versions. Swap the sample caller for the platform's existing scheduler.
+`SnapshotController`accepts and validates the processing report.`NightlySnapshotService`excludes unfinished media and builds the deterministic course manifest.`InfraiStorageClient`handles storage. Object key is stable per course and date, so scheduler retries target the same snapshot instead of spawning versions. Replace the sample caller with the platform's existing scheduler.
 
-One real gotcha: a presigned write is two steps.`storage.object.presign`returns a URL; the app then PUTs the manifest bytes to that URL with an explicit`PUT`.`data_base64`is for direct object writes and must not go in the presign request. After upload, the same endpoint with`op: "get"`yields the creator-facing download URL.
+The one real gotcha is presigned write direction.`storage.object.presign`returns a URL. The app sends manifest bytes to that URL with explicit`PUT`.`data_base64`belongs to direct object writes and must not go to the presign request. After upload, same endpoint with`op: "get"`yields the creator-facing download URL.
 
-The thin client decodes the`{ok, data, error, metadata}`envelope before checking HTTP status. Business rejections surface to the controller as client responses. It backs off on`429`and honors`Retry-After`. Every Infrai request sends an explicit method and bearer credential. The dated key plus request identity keep nightly delivery deterministic.
+The thin client decodes the`{ok, data, error, metadata}`envelope before checking HTTP status. Business rejections surface to the controller as client responses. It backs off on`429`while honoring`Retry-After`. Every Infrai request carries explicit method and bearer credential. Dated object key plus request identity keep repeated nightly delivery deterministic.
 
-This example ends at manifest snapshots. Lesson video bytes stay in the media pipeline; the JSON records which processed assets were ready for creator delivery that date.
+This example stops at manifest snapshots. Lesson video bytes stay in the media pipeline. The JSON manifest records which processed assets were ready for creator delivery on that date.
 
 ## Production notes: Java Course Media Nightly Snapshot
 
-That's the minimal version. Before running this for real: The details below apply to Java Course Media Nightly Snapshot.
+Minimal version above. Before running for real, review details for Java Course Media Nightly Snapshot.
 
 **Account & key**
 
